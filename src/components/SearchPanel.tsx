@@ -243,6 +243,14 @@ export default function SearchPanel() {
     clearBlockSearchActive();
   }, [effectiveViewMode, state.searchOpen]);
 
+  useEffect(() => {
+    if (!state.searchOpen) {
+      setQuery('');
+      setReplaceText('');
+      setMatchCount(0);
+    }
+  }, [state.searchOpen]);
+
   const scrollToMark = useCallback((index: number) => {
     const marks = document.querySelectorAll('mark.search-highlight');
     if (marks.length === 0) return;

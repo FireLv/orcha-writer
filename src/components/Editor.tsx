@@ -2,7 +2,7 @@
 import { useEffect, useRef, useCallback } from 'react';
 import { useApp } from '../AppContext';
 import { useSettingsStore } from '../store';
-import { EditorState, Compartment, type StateEffect } from '@codemirror/state';
+import { Annotation, Compartment, EditorState, Transaction, type StateEffect } from '@codemirror/state';
 import { EditorView, keymap, lineNumbers, highlightActiveLineGutter, highlightActiveLine, drawSelection, highlightSpecialChars, rectangularSelection, crosshairCursor, dropCursor } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown';
@@ -28,6 +28,8 @@ import {
 } from '../utils/markdownImagePaste';
 import type { EditorSelection } from '../modules/ai-chat/types/editor-bridge';
 import { translateText } from '../i18n';
+import { documentTextChanged, documentTextsEqual } from '../utils/textLineEndings';
+import { searchHighlightExtension, setSearchHighlight } from '../utils/editorSearchHighlight';
 
 export function ScrollSyncProvider({ children }: { children: React.ReactNode }) {
   return children;
@@ -142,6 +144,9 @@ const orchaTheme = EditorView.theme({
   },
 });
 
+// Marks documents replaced by a programmatic sync rather than a user edit.
+const externalContentSync = Annotation.define<boolean>();
+
 // Compartments for reconfigurable extensions
 const lineNumbersCompartment = new Compartment();
 const highlightActiveLineCompartment = new Compartment();
@@ -156,6 +161,7 @@ function getBaseExtensions() {
     markdown({ base: markdownLanguage, codeLanguages: languages }),
     syntaxHighlighting(defaultHighlightStyle),
     search(),
+    searchHighlightExtension,
     drawSelection(),
     highlightSpecialChars(),
     rectangularSelection(),
@@ -267,7 +273,7 @@ export default function Editor() {
 
   const flushContent = useCallback((id: string) => {
     const content = pendingRef.current;
-    if (content != null && content !== lastSavedRef.current) {
+    if (content != null && documentTextChanged(content, lastSavedRef.current)) {
       lastSavedRef.current = content;
       dispatch({ type: 'UPDATE_TAB_CONTENT', payload: { id, content } });
     }
@@ -437,7 +443,8 @@ export default function Editor() {
           tabSizeCompartment.of(EditorState.tabSize.of(editor.tabSize)),
           autoCompleteCompartment.of(editor.autoComplete ? [autocompletion(), closeBrackets()] : []),
           EditorView.updateListener.of((update) => {
-            if (update.docChanged) handleUpdate(update.view);
+            const externalSync = update.transactions.some(transaction => transaction.annotation(externalContentSync));
+            if (update.docChanged && !externalSync) handleUpdate(update.view);
             if (update.docChanged || update.selectionSet) updateEditorStatus(update.view, update.docChanged);
             if (update.docChanged || update.selectionSet || update.focusChanged) emitEditorSelection(update.view);
           }),
@@ -533,6 +540,15 @@ export default function Editor() {
     };
   }, [activeTab?.id, handleUpdate, pasteClipboardImages, updateEditorStatus]);
 
+  // Feed the custom search panel's query into the visible-match decoration layer.
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: setSearchHighlight.of({ query: state.searchOpen ? state.searchQuery : '' }),
+    });
+  }, [state.searchOpen, state.searchQuery, activeTab?.id, effectiveViewMode]);
+
   useEffect(() => {
     if (!viewRef.current || effectiveViewMode === 'block') return undefined;
     return registerActiveClipboardImagePasteHandler(pasteClipboardImages);
@@ -564,7 +580,7 @@ export default function Editor() {
     if (!view || !activeTab) return;
     if (effectiveViewMode === 'block') return;
     const currentContent = view.state.doc.toString();
-    if (currentContent === activeTab.content) return;
+    if (documentTextsEqual(currentContent, activeTab.content)) return;
 
     lastSyncedContentRef.current = activeTab.content;
     lastSavedRef.current = activeTab.content;
@@ -576,6 +592,7 @@ export default function Editor() {
 
     view.dispatch({
       changes: { from: 0, to: view.state.doc.length, insert: activeTab.content },
+      annotations: [externalContentSync.of(true), Transaction.addToHistory.of(false)],
     });
     updateEditorStatus(view, true);
   }, [activeTab?.content, activeTab?.id, effectiveViewMode, updateEditorStatus]);

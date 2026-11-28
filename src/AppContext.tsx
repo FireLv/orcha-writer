@@ -7,6 +7,7 @@ import type {
 import { defaultAppearanceSettings, defaultEditorSettings } from './types';
 import { readConfig, writeConfig } from './config';
 import { mergeRecentWorkspaces, syncRecentWorkspaceMenu, trimRecentWorkspaces } from './utils/openWorkspace';
+import { documentTextChanged } from './utils/textLineEndings';
 
 export type AppAction =
   | { type: 'SET_VIEW_MODE'; payload: ViewMode }
@@ -213,9 +214,11 @@ function appReducer(state: AppState, action: AppAction): AppState {
     case 'UPDATE_TAB_CONTENT':
       return {
         ...state,
-        tabs: state.tabs.map(t =>
-          t.id === action.payload.id ? { ...t, content: action.payload.content, saved: false } : t
-        ),
+        tabs: state.tabs.map(t => {
+          if (t.id !== action.payload.id) return t;
+          if (!documentTextChanged(t.content, action.payload.content)) return t;
+          return { ...t, content: action.payload.content, saved: false };
+        }),
       };
     case 'REFRESH_TAB_CONTENT':
       return {

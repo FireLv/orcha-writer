@@ -1,0 +1,4 @@
+ecdf96c557340dc4936da37cad3d5823bda59b6c82a43e0d04ee29c7a36461c7  Orcha Writer_0.1.22-local.1_x64-portable.exe
+49784b1e763817d8ab8171bba5bede2e4b20d086c9a91ff2748b6b73ee288f05  Orcha Writer_0.1.22-local.1_x64-portable.zip
+66c78c96bdb2f8fee68d7759c4224d01c63bb3fd5cd2fe0f9784b7b5f3134f43  Orcha Writer_0.1.22-local.1_x64-setup.exe
+8427b1fc58ec707813e5c0a51eb5d69397bb333250a7b891be4d3b123f1e0f1c  WebView2Loader.dll
